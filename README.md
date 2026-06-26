@@ -242,26 +242,9 @@ isBuffEncrypted(buf, len)  ==  buf[0]==0x01 && buf[1]==0x01 && buf[len-1]==0xFF
 // otherwise  -> buffer used verbatim    // plaintext
 ```
 
-There is **no hash or signature check** beyond those three bytes — which is exactly why the plain `*.json` files already coexist, unencrypted, in `/odm/etc/camera/config/`. So you can edit a config in plaintext and run it directly:
+There is **no hash or signature check** beyond those three bytes — which is exactly why the plain `*.json` files already coexist, unencrypted, in `/odm/etc/camera/config/`. So you can decrypt a config, edit it, and place the **plaintext** back under its original filename (no extension). The loader sees the leading `{`/`[` (not `01 01`), skips decryption, and parses the file directly. Verified on-device: the camera starts normally and `json_security: file is decrypted` is then logged only for the files that *still* carry the encrypted signature.
 
-```bash
-# 1. decrypt to JSON and edit it
-python3 decrypt_camera_config.py /path/to/odm/etc/camera/config/oplus_camera_config -o edited/
-$EDITOR edited/oplus_camera_config.json
-
-# 2. push the PLAINTEXT back under the original filename (no .json extension)
-adb push edited/oplus_camera_config.json /odm/etc/camera/config/oplus_camera_config
-adb shell "chmod 644 /odm/etc/camera/config/oplus_camera_config; \
-           chcon u:object_r:vendor_configs_file:s0 /odm/etc/camera/config/oplus_camera_config"
-
-# 3. restart the camera to reload
-adb shell "am force-stop com.oplus.camera; pm clear com.oplus.camera"
-```
-
-The loader sees the leading `{`/`[` (not `01 01`), skips decryption, and parses the file directly. Verified on-device: the camera starts normally and `json_security: file is decrypted` is then logged only for the files that *still* carry the encrypted signature.
-
-**Requirements / caveats:**
-- Root + write access to `/odm`. It's read-only erofs, but on a userdebug/unlocked build it's mounted **rw via overlayfs** (`adb remount`). Back up the original first.
+**Caveats:**
 - Keep the **exact filename** (e.g. `oplus_camera_config`, no extension) and the `u:object_r:vendor_configs_file:s0` SELinux label, or the camera process can't read it.
 - To instead keep it encrypted, re-wrap as `01 01 00 00` + `AES-128-ECB(PKCS#7)` ciphertext + `00 00 00 FF`.
 
